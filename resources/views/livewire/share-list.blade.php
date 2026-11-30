@@ -208,6 +208,9 @@
                                     {{ $upload->name }}
                                 @endif
                                 <span class="small text-body-secondary">({{ \Nfgarching\Share\Support\FileGuard::humanSize($upload->size) }})</span>
+                                @if (in_array($upload->id, $newUploads, true))
+                                    <span class="badge text-bg-primary">neu</span>
+                                @endif
                             </div>
                             <div class="small text-body-secondary">
                                 {{ $upload->senderLabel() }}

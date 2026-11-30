@@ -2,6 +2,7 @@
 
 namespace Nfgarching\Share\Livewire;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
@@ -44,6 +45,10 @@ class ShareList extends Component
     #[Locked]
     public array $revealed = [];
 
+    /** Beim Öffnen noch ungesehene Eingänge (IDs), solange die Liste offen ist als „neu“ markiert */
+    #[Locked]
+    public array $newUploads = [];
+
     public ?string $notice = null;
 
     public ?string $error = null;
@@ -52,6 +57,27 @@ class ShareList extends Component
     {
         $this->context = $context;
         $this->authorizeList();
+        $this->markUploadsSeen();
+    }
+
+    /** Angezeigte neue Eingänge gelten als gesehen (Badge in Navbar/Seitenleiste verschwindet). */
+    private function markUploadsSeen(): void
+    {
+        // nur die tatsächlich angezeigten (die neuesten 30), nicht ältere ungesehene
+        $this->newUploads = $this->uploadsQuery()->get(['id', 'seen_at'])
+            ->whereNull('seen_at')->pluck('id')->all();
+
+        if ($this->newUploads !== []) {
+            Upload::whereKey($this->newUploads)->update(['seen_at' => now()]);
+        }
+    }
+
+    /** @return Builder<Upload> */
+    private function uploadsQuery(): Builder
+    {
+        return Upload::query()->latest('id')
+            ->when($this->context !== [], fn ($q) => $q->where('context_key', Shipment::contextKey($this->context)))
+            ->limit(30);
     }
 
     #[On('nfshare-sent')]
@@ -87,6 +113,7 @@ class ShareList extends Component
 
         $this->run($id, function (Shipment $s) use ($service, $days) {
             $base = $s->expires_at && $s->expires_at->isFuture() ? $s->expires_at->copy() : now();
+
             return $service->extend($s, Carbon::parse($base)->addDays($days));
         }, "Frist um {$days} Tage verlängert.");
     }
@@ -194,9 +221,7 @@ class ShareList extends Component
             ->when($this->onlyActive, fn ($q) => $q->where('status', 'open')->where('expires_at', '>', now()))
             ->limit(20)->get();
 
-        $uploads = Upload::query()->latest('id')
-            ->when($this->context !== [], fn ($q) => $q->where('context_key', Shipment::contextKey($this->context)))
-            ->limit(30)->get();
+        $uploads = $this->uploadsQuery()->get();
 
         return view('nfshare::livewire.share-list', [
             'requests' => $requests,

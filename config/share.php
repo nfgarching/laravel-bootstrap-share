@@ -131,4 +131,10 @@ return [
     'gate' => null,
 
     'route_prefix' => 'nfshare',
+
+    // Icon für Navbar und Seitenleiste (Navigation über die Registries des Core)
+    'icon' => 'bi bi-cloud-arrow-up-down',
+
+    // Navbar-Eintrag mit Badge für neue Eingänge, Abschnitt in der Seitenleiste
+    'navigation' => (bool) env('NFSHARE_NAVIGATION', true),
 ];

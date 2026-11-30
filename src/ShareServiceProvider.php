@@ -4,8 +4,11 @@ namespace Nfgarching\Share;
 
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Client\Factory as HttpFactory;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
+use Nfgarching\Core\Navigation\NavbarNavigation;
+use Nfgarching\Core\Navigation\SidebarNavigation;
 use Nfgarching\Share\Client\PortalClient;
 use Nfgarching\Share\Console\CheckCommand;
 use Nfgarching\Share\Console\FetchUploadsCommand;
@@ -34,6 +37,19 @@ class ShareServiceProvider extends ServiceProvider
 
         Livewire::component('nf-share-composer', ShareComposer::class);
         Livewire::component('nf-share-list', ShareList::class);
+
+        // Navbar (Badge mit neuen Eingängen) und Seitenleiste, sofern nfgarching/core installiert ist
+        if (config('nfshare.navigation', true)) {
+            $visible = fn (): bool => Route::has('nfshare.index') && auth()->check();
+
+            if (class_exists(NavbarNavigation::class)) {
+                $this->app->make(NavbarNavigation::class)->item('nfshare::parts.navitems', order: 96, when: $visible);
+            }
+
+            if (class_exists(SidebarNavigation::class)) {
+                $this->app->make(SidebarNavigation::class)->section('nfshare::parts.sidebar', order: 96, when: $visible);
+            }
+        }
 
         // Abgleich mit dem Portal alle fünf Minuten (abschaltbar mit NFSHARE_SCHEDULE=false)
         if (config('nfshare.sync.schedule', true)) {

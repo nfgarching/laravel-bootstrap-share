@@ -143,6 +143,21 @@ Telefon oder SMS mitgeteilt werden. Ohne Mailer zeigt die Seite den Text zum Kop
 
 Gesamtübersicht: Route `nfshare.index` (`/nfshare`).
 
+### Navbar und Seitenleiste
+
+Mit `nfgarching/core` trägt der ServiceProvider über die Registries `NavbarNavigation` und
+`SidebarNavigation` (order 96) bei:
+
+- **Navbar** (`nfshare::parts.navitems`): Icon zur Übersicht mit Badge für **neue Eingänge**
+  (`share_uploads.seen_at` leer, `Upload::unseenCount()`).
+- **Seitenleiste** (`nfshare::parts.sidebar`): „Download-Portal“ mit Menü Sendungen und Eingänge,
+  Bereitstellen und Anfordern (`nfshare.compose`, Tab `share`/`request`, iframe-Modal).
+
+Ein Eingang gilt als gesehen, sobald `nf-share-list` ihn anzeigt (Gesamtübersicht oder in der
+Akte, dort nur die Eingänge dieses Kontexts). Der Zustand gilt für die ganze Kanzlei, nicht je
+Benutzer. Bis die Liste geschlossen wird, tragen die Einträge das Badge „neu“. Abschalten mit
+`NFSHARE_NAVIGATION=false`, Icon über `nfshare.icon`.
+
 ## 5. Im Code verwenden
 
 ```php
