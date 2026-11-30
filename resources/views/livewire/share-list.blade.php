@@ -33,7 +33,12 @@
                         wire:click="toggle({{ $shipment->id }})" aria-expanded="{{ $open ? 'true' : 'false' }}">
                         <div class="d-flex flex-wrap align-items-center gap-2">
                             <span class="badge text-bg-{{ $shipment->statusColor() }}">{{ $shipment->statusLabel() }}</span>
-                            <span class="fw-semibold text-break flex-grow-1">{{ $shipment->subject }}</span>
+                            <span class="fw-semibold text-break flex-grow-1">
+                                {{ $shipment->subject }}
+                                @if ($shipment->hasUnreadableAttributes() || $shipment->recipients->contains(fn ($r) => $r->hasUnreadableAttributes()))
+                                    @include('nfshare::parts.unreadable')
+                                @endif
+                            </span>
                             <span class="small text-body-secondary">
                                 {{ $shipment->created_at->timezone(config('app.timezone'))->format('d.m.Y H:i') }}
                             </span>
@@ -80,6 +85,9 @@
                                         <tr wire:key="nfshare-sr-{{ $recipient->id }}">
                                             <td class="text-break">
                                                 {{ $recipient->label() }}
+                                                @if ($recipient->hasUnreadableAttributes())
+                                                    @include('nfshare::parts.unreadable')
+                                                @endif
                                                 @if ($recipient->password_protected)
                                                     <i class="bi bi-key text-body-secondary" title="mit Passwort" aria-label="mit Passwort"></i>
                                                 @endif
@@ -174,7 +182,12 @@
                     <li class="list-group-item d-flex flex-wrap align-items-center gap-2" wire:key="nfshare-req-{{ $request->id }}">
                         <i class="bi bi-cloud-arrow-up text-body-secondary" aria-hidden="true"></i>
                         <div class="flex-grow-1 text-break">
-                            <div class="fw-semibold">{{ $request->subject }}</div>
+                            <div class="fw-semibold">
+                                {{ $request->subject }}
+                                @if ($request->hasUnreadableAttributes())
+                                    @include('nfshare::parts.unreadable')
+                                @endif
+                            </div>
                             <div class="small text-body-secondary">
                                 {{ $request->name ?: $request->email }}
                                 · {{ $request->uploads_count }} Eingang/Eingänge
@@ -208,6 +221,9 @@
                                     {{ $upload->name }}
                                 @endif
                                 <span class="small text-body-secondary">({{ \Nfgarching\Share\Support\FileGuard::humanSize($upload->size) }})</span>
+                                @if ($upload->hasUnreadableAttributes())
+                                    @include('nfshare::parts.unreadable')
+                                @endif
                                 @if (in_array($upload->id, $newUploads, true))
                                     <span class="badge text-bg-primary">neu</span>
                                 @endif

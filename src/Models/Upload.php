@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\QueryException;
+use Nfgarching\Share\Models\Concerns\TolerantEncryption;
 
 /**
  * Eine aus dem Portal abgeholte Datei.
@@ -18,6 +19,8 @@ use Illuminate\Database\QueryException;
  */
 class Upload extends Model
 {
+    use TolerantEncryption;
+
     public const STATUS_STORED = 'stored';
 
     public const STATUS_FILED = 'filed';

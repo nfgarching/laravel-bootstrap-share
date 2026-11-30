@@ -158,6 +158,13 @@ Akte, dort nur die Eingänge dieses Kontexts). Der Zustand gilt für die ganze K
 Benutzer. Bis die Liste geschlossen wird, tragen die Einträge das Badge „neu“. Abschalten mit
 `NFSHARE_NAVIGATION=false`, Icon über `nfshare.icon`.
 
+### Anderer APP_KEY
+
+Wurden Sendungen, Empfänger, Anforderungen oder Eingänge mit einem anderen `APP_KEY`
+verschlüsselt, liefern die betroffenen Felder `null` (`Models\Concerns\TolerantEncryption`)
+statt „The MAC is invalid.“. Die Liste zeigt sie mit dem Badge „nicht lesbar“. Wieder lesbar
+werden sie, wenn der alte Schlüssel in `APP_PREVIOUS_KEYS` steht.
+
 ## 5. Im Code verwenden
 
 ```php

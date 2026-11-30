@@ -5,6 +5,7 @@ namespace Nfgarching\Share\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Nfgarching\Share\Models\Concerns\TolerantEncryption;
 
 /**
  * Bitte um Unterlagen an eine Adresse (Spiegel der Anforderung im Portal).
@@ -12,6 +13,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class UploadRequest extends Model
 {
+    use TolerantEncryption;
+
     protected $table = 'share_upload_requests';
 
     protected $guarded = [];

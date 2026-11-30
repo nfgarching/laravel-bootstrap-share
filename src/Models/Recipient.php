@@ -4,9 +4,12 @@ namespace Nfgarching\Share\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Nfgarching\Share\Models\Concerns\TolerantEncryption;
 
 class Recipient extends Model
 {
+    use TolerantEncryption;
+
     protected $table = 'share_recipients';
 
     protected $guarded = [];

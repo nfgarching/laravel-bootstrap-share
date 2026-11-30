@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Nfgarching\Share\Models\Concerns\TolerantEncryption;
 
 /**
  * Lokale Spiegelung einer Sendung im Portal.
@@ -19,6 +20,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Shipment extends Model
 {
+    use TolerantEncryption;
+
     public const STATUS_PENDING = 'pending';
 
     public const STATUS_RELEASED = 'released';
