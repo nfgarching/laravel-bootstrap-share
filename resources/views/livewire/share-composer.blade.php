@@ -1,32 +1,43 @@
 {{--
-    Modal „Über Portal senden“ (nf-share-composer), über die ModalRegistry in jedes Layout eingebunden.
+    Seite „Download-Portal“ (Route nfshare.compose, Layout layout::popup) – geöffnet im
+    generischen iframe-Modal (x-button.dispatch frame), per SHIFT als Popup, per CTRL als Tab.
 
-    Nach der Freigabe bleibt das Modal offen und zeigt je Empfänger Link und Passwort.
-    „E-Mail schreiben“ schließt dieses Modal und öffnet danach das Mailer-Modal
-    (Bootstrap kann keine Modals im Modal); deshalb wartet Alpine auf hidden.bs.modal.
+    Partials unter share-composer/:
+      form    Empfänger, Tabs „Bereitstellen“ (Dateien mit Vorschau) / „Anfordern“, Frist
+      result  Link und Passwort je Empfänger, „E-Mail mit Link schreiben“ (Mailer-Seite im selben Fenster)
+
+    Nach der Freigabe wird 'nfshare-sent' an das aufrufende Fenster weitergereicht
+    (iframe-Modal: window.parent, Popup: window.opener), damit z. B. nf-share-list neu lädt.
+
+    Dateivorschau: x-button.filelink / x-storage.link (nfgarching/files) öffnen ein Bootstrap-Modal
+    in dieser Seite. Im iframe-Modal ist die Seite nur so hoch wie ihr Inhalt; solange eine
+    Vorschau offen ist, setzt die Seite data-frame-fill, und das iframe nimmt die volle Höhe ein.
 --}}
-<div>
-    <div class="modal fade" id="nfshareModal" tabindex="-1" aria-labelledby="nfshareTitle" aria-hidden="true"
-        wire:ignore.self x-data="{ pendingMail: null, copied: null }"
-        x-on:nfshare-show.window="bootstrap.Modal.getOrCreateInstance($el).show()"
-        x-on:nfshare-hide.window="bootstrap.Modal.getOrCreateInstance($el).hide()"
-        x-on:hidden-bs-modal.dot="if (pendingMail) { Livewire.dispatch('nfmailer-open', { options: pendingMail }); pendingMail = null }">
-        <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-md-down">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="nfshareTitle">
-                        <i class="bi bi-cloud-arrow-up me-1" aria-hidden="true"></i>
-                        {{ $result ? 'Bereitgestellt' : 'Über das Download-Portal bereitstellen' }}
-                    </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
-                </div>
+<div class="container-fluid px-2 py-2"
+    x-data="{ copied: null }"
+    x-on:nfshare-sent.window="
+        try {
+            const target = window.self !== window.top ? window.parent : window.opener;
+            target?.Livewire?.dispatch('nfshare-sent', { id: $event.detail?.id ?? null });
+        } catch (e) {}
+    "
+    x-on:show-bs-modal.dot="if (window.self !== window.top) { document.body.setAttribute('data-frame-fill', ''); window.parent.dispatchEvent(new Event('resize')) }"
+    x-on:hidden-bs-modal.dot="if (window.self !== window.top) { document.body.removeAttribute('data-frame-fill'); window.parent.dispatchEvent(new Event('resize')) }">
 
-                @if ($result)
-                    @include('nfshare::livewire.share-composer.result')
-                @else
-                    @include('nfshare::livewire.share-composer.form')
-                @endif
-            </div>
-        </div>
-    </div>
+    <div class="frame-hide"><br></div>
+
+    <h5 class="mb-3 pe-4">
+        <i class="bi bi-cloud-arrow-up me-1" aria-hidden="true"></i>
+        @if ($result)
+            {{ $result['kind'] === 'request' ? 'Unterlagen angefordert' : 'Bereitgestellt' }}
+        @else
+            Download-Portal
+        @endif
+    </h5>
+
+    @if ($result)
+        @include('nfshare::livewire.share-composer.result')
+    @else
+        @include('nfshare::livewire.share-composer.form')
+    @endif
 </div>

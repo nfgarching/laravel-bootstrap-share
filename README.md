@@ -3,7 +3,7 @@
 Dateien über das Download-Portal ([laravel-bootstrap-download-app](https://github.com/nfgarching/laravel-bootstrap-download-app))
 bereitstellen statt sie als E-Mail-Anhang zu verschicken.
 
-- **Modal „Über Portal senden“** (Livewire 4, Bootstrap 5.3): Dateien, Empfänger, Frist, Abruflimit, Passwort je Empfänger
+- **Seite „Download-Portal“** (Livewire 4, Bootstrap 5.3, im iframe-Modal): Tabs **„Unterlagen bereitstellen“** (Dateien mit Vorschau, Frist, Abruflimit, Passwort je Empfänger) und **„Unterlagen anfordern“**
 - Nach der Freigabe **Link und Passwort je Empfänger**; mit dem Mailer-Package ein Klick zur fertig vorbereiteten **E-Mail mit dem Link** (ohne Passwort)
 - **Übersicht der Sendungen** je Akte oder gesamt: Status, geöffnet, Abrufe, Protokoll; Frist verlängern, widerrufen, gesperrte Empfänger freigeben
 - **Abrufprotokoll** wird alle fünf Minuten aus dem Portal geholt; der Absender bekommt beim ersten Abruf eine E-Mail
@@ -69,65 +69,70 @@ Es muss also nur der Scheduler der App laufen (`php artisan schedule:work` bzw.
 der Cron-Eintrag). Abschalten mit `NFSHARE_SCHEDULE=false` und dann selbst in
 `routes/console.php` eintragen.
 
-## 2. Modal einbinden
+## 2. Seite öffnen
 
-Mit `nfgarching/core` geschieht das automatisch über die `ModalRegistry`.
-Ohne Core einmal im Layout:
-
-```blade
-<livewire:nf-share-composer />
-```
-
-## 3. Modal öffnen
-
-**Aus Blade (z. B. an einem Dokument der Akte):**
+Bereitstellen und Anfordern laufen über die Seite `nfshare.compose` (`GET /nfshare/compose`,
+Layout `layout::popup`). Mit `nfgarching/core` öffnet `x-button.dispatch frame` sie wie die
+Mailer-Seite: **Klick** = generisches iframe-Modal, **SHIFT** = Popup, **CTRL** = Tab. Die
+Optionen kommen als Query-Parameter, Arrays JSON-kodiert (macht `x-button.dispatch`).
 
 ```blade
-<button type="button" class="btn btn-outline-primary"
-        x-data
-        x-on:click="Livewire.dispatch('nfshare-open', { options: @js([
-            'context'   => ['akte' => $akte->id],
-            'reference' => $akte->aktenzeichen,
-            'subject'   => 'Unterlagen zu Ihrer Angelegenheit',
-            'files'     => [['disk' => 'local', 'path' => $dokument->path, 'name' => $dokument->name]],
-        ]) })">
-    <i class="bi bi-cloud-arrow-up"></i> Über Portal senden
-</button>
+<x-button.dispatch frame frameSize="xl" :href="route('nfshare.compose')" :data="[
+        'context'   => ['akte' => $akte->NR],
+        'reference' => $akte->Aktenzeichen,
+        'subject'   => 'Unterlagen zu Ihrer Angelegenheit',
+        'files'     => [['disk' => 'local', 'path' => $pfad, 'name' => 'Bescheid.pdf']],
+    ]" popup="width=1000,height=900" type="outline-dark" tooltip="Über Portal senden">
+    <i class="bi bi-cloud-arrow-up"></i>
+</x-button.dispatch>
 ```
 
-**Aus einer Livewire-Komponente:**
+Ohne Core: auf `route('nfshare.compose', [...])` verlinken.
 
-```php
-$this->dispatch('nfshare-open', options: [
-    'context'  => ['akte' => $this->akte->id],
-    'to'       => [['email' => $mandant->email, 'name' => $mandant->name]],
-    'subject'  => 'Forderungsaufstellung',
-    'files'    => [['disk' => 'local', 'path' => "akten/{$id}/forderung.pdf", 'name' => 'Forderungsaufstellung.pdf']],
-]);
-```
+Die Seite hat zwei Tabs; die Empfänger, der Hinweis, die Frist und die Referenz gelten für beide:
 
-| Option          | Typ                                       | Bedeutung |
-|-----------------|-------------------------------------------|-----------|
-| `context`       | array                                     | Wird gespeichert (Übersicht je Akte) und an die Adressquellen des Mailers gereicht |
-| `files`         | Liste aus `['disk','path','name']`        | Nur Disks/Pfade aus `config('nfshare.files')` |
-| `to`            | Liste aus `"a@b.de"`, `"Name <a@b.de>"` oder `['email','name']` | Vorbelegung |
-| `subject`       | string                                    | Betreff; sieht der Empfänger erst nach der Passworteingabe |
-| `message`       | string                                    | Hinweis auf der Abrufseite |
-| `reference`     | string                                    | Intern, z. B. Aktenzeichen; steht auch im Portal |
-| `expires_days`  | int                                       | Frist (Standard 14, höchstens 90) |
-| `max_downloads` | int                                       | Abrufe je Empfänger und Datei (Standard 5) |
-| `password`      | bool                                      | Passwortschutz vorbelegen (Standard: an) |
+- **Unterlagen bereitstellen** – Dateien (abwählbar, Vorschau wie in der Dateiverwaltung über
+  `x-button.filelink`/`x-storage.link` aus `nfgarching/files`: Klick = Modal, SHIFT = Popup,
+  CTRL = Tab), Betreff, Abrufe je Datei, Passwort je Empfänger
+- **Unterlagen anfordern** – welche Unterlagen, höchstens n Dateien; je Empfänger ein Upload-Link
 
-Nach der Freigabe feuert die Komponente `nfshare-sent` mit der lokalen Sendungs-ID.
+Der Knopf unten führt die Aktion des offenen Tabs aus. Ohne Dateien (oder mit
+`tab=request`) öffnet die Seite im Tab „Anfordern“.
 
-**Empfänger:** Ist `nfgarching/mailer` installiert und ein `context` übergeben, zeigt das
-Modal die Vorschläge der Mailer-Adressquellen (Beteiligte der Akte, Favoriten …) zum
+Im iframe-Modal ist die Seite nur so hoch wie ihr Inhalt; solange eine Vorschau offen ist,
+setzt sie `data-frame-fill`, damit das iframe die volle Höhe bekommt.
+
+## 3. Optionen
+
+| Option             | Typ                                       | Bedeutung |
+|--------------------|-------------------------------------------|-----------|
+| `tab`              | `share` \| `request`                      | Tab beim Öffnen (Standard: `share`, ohne Dateien `request`) |
+| `context`          | array                                     | Wird gespeichert (Übersicht je Akte) und an die Adressquellen des Mailers gereicht |
+| `files`            | Liste aus `['disk','path','name']`        | Nur Disks/Pfade aus `config('nfshare.files')` |
+| `file_ids`         | Liste von IDs                             | Dateien der Dateiverwaltung (`nfgarching/files`) |
+| `to`               | Liste aus `"a@b.de"`, `"Name <a@b.de>"` oder `['email','name']` | Vorbelegung |
+| `subject`          | string                                    | Betreff; sieht der Empfänger erst nach der Passworteingabe |
+| `message`          | string                                    | Hinweis auf der Abruf- bzw. Upload-Seite |
+| `reference`        | string                                    | Intern, z. B. Aktenzeichen; steht auch im Portal |
+| `expires_days`     | int                                       | Frist (Standard 14, höchstens 90) |
+| `max_downloads`    | int                                       | Abrufe je Empfänger und Datei (Standard 5) |
+| `password`         | bool                                      | Passwortschutz vorbelegen (Standard: an) |
+| `upload_subject`   | string                                    | Angeforderte Unterlagen |
+| `upload_max_files` | int                                       | Höchstzahl Dateien je Upload-Link (1–20) |
+| `request_upload`   | bool                                      | Alte Form von `tab=request` |
+
+Nach der Freigabe feuert die Seite `nfshare-sent` mit der lokalen Sendungs-ID (bei reiner
+Anforderung `null`) und reicht es an das aufrufende Fenster weiter (iframe-Modal:
+`window.parent`, Popup: `window.opener`) – `nf-share-list` lädt dort neu.
+
+**Empfänger:** Ist `nfgarching/mailer` installiert und ein `context` übergeben, zeigt die
+Seite die Vorschläge der Mailer-Adressquellen (Beteiligte der Akte, Favoriten …) zum
 Anklicken. Freie Eingabe geht immer, auch mehrere Adressen auf einmal.
 
-**E-Mail:** Mit dem Mailer öffnet „E-Mail mit Link schreiben“ das Mailer-Modal mit
-Empfänger, Betreff und Text (Vorlage in `nfshare.mail`). Das Passwort steht nie in der
-E-Mail; es wird angezeigt und soll per Telefon oder SMS mitgeteilt werden. Ohne Mailer
-zeigt das Modal den Text zum Kopieren.
+**E-Mail:** Mit dem Mailer öffnet „E-Mail mit Link schreiben“ die Mailer-Seite
+(`nfmailer.compose`) im selben Fenster mit Empfänger, Betreff und Text (Vorlage in
+`nfshare.mail`). Das Passwort steht nie in der E-Mail; es wird angezeigt und soll per
+Telefon oder SMS mitgeteilt werden. Ohne Mailer zeigt die Seite den Text zum Kopieren.
 
 ## 4. Übersicht
 
@@ -194,18 +199,21 @@ Umzug des Portals), `--force` ersetzt ihn.
 
 ### Anfordern
 
-Im Modal den Schalter **„Unterlagen anfordern“** setzen. Mit Dateien entsteht eine
-Sendung plus Upload-Link, ohne Dateien nur die Anforderung. Der Text für die E-Mail
-(`nfshare.mail.upload` bzw. `request_body`) enthält beide Links.
+Auf der Seite `nfshare.compose` den Tab **„Unterlagen anfordern“** wählen (oder mit
+`tab=request` öffnen). Jeder Empfänger bekommt einen persönlichen Upload-Link; der Text für
+die E-Mail kommt aus `nfshare.mail.request_body`.
 
 ```blade
-<button x-data x-on:click="Livewire.dispatch('nfshare-open', { options: @js([
-    'context' => ['akte' => $akte->id],
+<x-button.dispatch frame :href="route('nfshare.compose')" :data="[
+    'context' => ['akte' => $akte->NR],
     'to' => [$mandant->email],
-    'request_upload' => true,
+    'tab' => 'request',
     'upload_subject' => 'Lohnabrechnungen 2025',
-]) })">Unterlagen anfordern</button>
+]">Unterlagen anfordern</x-button.dispatch>
 ```
+
+Bereitstellen und Anfordern in einem Zug geht nur noch im Code:
+`MailText::for($shipment, $recipient, $url, $upload)` enthält dann beide Links.
 
 Im Code: `app(ShareService::class)->requestUpload([...])`, beenden mit `closeUploadRequest()`.
 
@@ -237,7 +245,7 @@ CC und BCC – erhält eine eigene E-Mail mit persönlichem Link; das Passwort w
 Versand angezeigt oder auf Wunsch getrennt gemailt. Abschalten: `NFMAILER_LINKS_PORTAL=false`.
 
 **Dateiverwaltung (`nfgarching/files`):** In der Dateiliste öffnet die Wolke an einer Datei
-das Modal mit dieser Datei (per ID, daher ohne Prüfung der Verzeichnisse); ein Hinweis
+die Seite `nfshare.compose` (iframe-Modal) mit dieser Datei (per ID, daher ohne Prüfung der Verzeichnisse); ein Hinweis
 „Portal · n“ zeigt, dass die Datei gerade bereitliegt und wie oft sie abgerufen wurde.
 „Anfordern“ im Kopf der Liste fordert Unterlagen für den angezeigten Datensatz an; der
 Kontext lautet dann `['model' => 'Typ:ID', 'model_type' => …, 'model_id' => …]`, und

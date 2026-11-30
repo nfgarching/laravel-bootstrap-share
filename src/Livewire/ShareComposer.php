@@ -4,9 +4,11 @@ namespace Nfgarching\Share\Livewire;
 
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
-use Livewire\Attributes\On;
+use Livewire\Attributes\Title;
 use Livewire\Component;
 use Nfgarching\Share\Client\PortalException;
 use Nfgarching\Share\Services\ShareService;
@@ -16,31 +18,53 @@ use Nfgarching\Share\Support\MailText;
 use Throwable;
 
 /**
- * Modal „Über Portal senden“.
+ * Seite „Download-Portal“ (Route nfshare.compose) mit zwei Tabs:
+ *   share    Unterlagen bereitstellen (Dateien mit Vorschau, Betreff, Abrufe)
+ *   request  Unterlagen anfordern (persönlicher Upload-Link je Empfänger)
  *
- * Öffnen:  Livewire.dispatch('nfshare-open', { options: {...} })
- *          $this->dispatch('nfshare-open', options: [...])
- * Danach:  Event 'nfshare-sent' mit { id } (lokale Sendungs-ID)
+ * Öffnen wie die Mailer-Seite mit <x-button.dispatch frame :href="route('nfshare.compose')" :data="[...]">:
+ * Klick = generisches iframe-Modal, SHIFT = Popup, CTRL = Tab. Die Optionen kommen als
+ * Query-Parameter, Arrays JSON-kodiert.
+ * Danach: Event 'nfshare-sent' mit { id } (lokale Sendungs-ID, bei reiner Anforderung null)
+ * im Fenster der Seite und – weitergereicht – im aufrufenden Fenster.
  *
  * Optionen:
- *   context        ['akte' => 123] – wird gespeichert, an die Adressquellen des Mailers gereicht
- *   files          Liste aus ['disk','path','name'] – geprüft durch FileGuard
- *   to             Liste aus "a@b.de", "Name <a@b.de>" oder ['email','name']
- *   subject        Betreff (sieht der Empfänger nach der Passworteingabe)
- *   message        Hinweistext für die Abrufseite
- *   reference      z. B. Aktenzeichen (nur intern und im Portal-Protokoll)
- *   expires_days   Frist in Tagen
- *   max_downloads  Abrufe je Empfänger und Datei
- *   password       Passwortschutz vorbelegen
+ *   tab              share | request (Standard: share, ohne Dateien oder mit request_upload request)
+ *   context          ['akte' => 123] – wird gespeichert, an die Adressquellen des Mailers gereicht
+ *   files            Liste aus ['disk','path','name'] – geprüft durch FileGuard
+ *   file_ids         IDs der Dateiverwaltung (nfgarching/files)
+ *   to               Liste aus "a@b.de", "Name <a@b.de>" oder ['email','name']
+ *   subject          Betreff (sieht der Empfänger nach der Passworteingabe)
+ *   message          Hinweistext für die Abrufseite
+ *   reference        z. B. Aktenzeichen (nur intern und im Portal-Protokoll)
+ *   expires_days     Frist in Tagen
+ *   max_downloads    Abrufe je Empfänger und Datei
+ *   password         Passwortschutz vorbelegen
+ *   request_upload   öffnet den Tab „Anfordern“ (alte Option)
+ *   upload_subject   Welche Unterlagen angefordert werden
+ *   upload_max_files Höchstzahl der Dateien je Upload-Link
  */
+#[Layout('layout::popup')]
+#[Title('Download-Portal')]
 class ShareComposer extends Component
 {
+    /** Query-Parameter, die mount() als Optionen übernimmt */
+    public const OPTIONS = [
+        'tab', 'context', 'files', 'file_ids', 'to', 'subject', 'message', 'reference', 'expires_days',
+        'max_downloads', 'password', 'request_upload', 'upload_subject', 'upload_max_files',
+    ];
+
+    public const TABS = ['share', 'request'];
+
     #[Locked]
     public array $context = [];
 
     /** Geprüfte Dateien; 'active' = wird bereitgestellt */
     #[Locked]
     public array $files = [];
+
+    /** share = Unterlagen bereitstellen, request = Unterlagen anfordern */
+    public string $tab = 'share';
 
     /** @var list<array{email: string, name: ?string, password: bool}> */
     public array $recipients = [];
@@ -62,28 +86,27 @@ class ShareComposer extends Component
 
     public ?string $error = null;
 
-    /** Zusätzlich Unterlagen anfordern (Upload-Link je Empfänger) */
-    public bool $requestUpload = false;
-
     /** Was hochgeladen werden soll, z. B. „Lohnabrechnungen 2025“ */
     public string $uploadSubject = '';
 
     public int $uploadMaxFiles = 10;
 
-    /** Ergebnis nach der Freigabe (Modal bleibt offen, damit Link und Passwort sichtbar sind) */
+    /** Ergebnis nach der Freigabe (Seite bleibt offen, damit Link und Passwort sichtbar sind) */
     #[Locked]
     public ?array $result = null;
 
-    #[On('nfshare-open')]
-    public function open(array $options = [], array $data = []): void
+    public function mount(): void
     {
-        $options = $options ?: $data;
+        $options = collect(request()->only(self::OPTIONS))
+            ->map(fn ($v) => is_string($v) && json_validate($v) && is_array($decoded = json_decode($v, true)) ? $decoded : $v)
+            ->all();
 
+        $this->open($options);
+    }
+
+    protected function open(array $options): void
+    {
         $this->authorizeShare((array) ($options['context'] ?? []));
-
-        $this->reset();
-        $this->resetValidation();
-        unset($this->suggestions);
 
         $this->context = (array) ($options['context'] ?? []);
         $this->subject = (string) ($options['subject'] ?? '');
@@ -91,7 +114,6 @@ class ShareComposer extends Component
         $this->reference = (string) ($options['reference'] ?? '');
         $this->password = (bool) ($options['password'] ?? config('nfshare.defaults.password', true));
         $this->maxDownloads = (int) ($options['max_downloads'] ?? config('nfshare.defaults.max_downloads', 5));
-        $this->requestUpload = (bool) ($options['request_upload'] ?? false);
         $this->uploadSubject = (string) ($options['upload_subject'] ?? '');
         $this->uploadMaxFiles = max(1, min(20, (int) ($options['upload_max_files'] ?? config('nfshare.uploads.max_files', 10))));
 
@@ -139,7 +161,21 @@ class ShareComposer extends Component
             }
         }
 
-        $this->dispatch('nfshare-show');
+        $tab = (string) ($options['tab'] ?? '');
+        $this->tab = match (true) {
+            in_array($tab, self::TABS, true) => $tab,
+            (bool) ($options['request_upload'] ?? false), $this->files === [] => 'request',
+            default => 'share',
+        };
+    }
+
+    public function updatedTab(string $value): void
+    {
+        if (! in_array($value, self::TABS, true)) {
+            $this->tab = 'share';
+        }
+
+        $this->resetValidation();
     }
 
     // ------------------------------------------------------------------ Empfänger
@@ -216,10 +252,46 @@ class ShareComposer extends Component
         }
     }
 
+    /** Mailer-Seite für „E-Mail mit Link schreiben“ vorhanden */
     #[Computed]
     public function mailerAvailable(): bool
     {
-        return class_exists('Nfgarching\\Mailer\\Livewire\\MailComposer');
+        return Route::has('nfmailer.compose');
+    }
+
+    /** Dateivorschau wie in der Dateiverwaltung (x-button.filelink / x-storage.link aus nfgarching/files) */
+    #[Computed]
+    public function previewAvailable(): bool
+    {
+        return class_exists('Nfgarching\\Files\\Enums\\FileType') && Route::has('download');
+    }
+
+    /**
+     * Datensätze der Dateiverwaltung zu den übergebenen file_ids (für x-button.filelink:
+     * richtiger Name und generierte Vorschau).
+     *
+     * @return array<int, object>
+     */
+    #[Computed]
+    public function fileModels(): array
+    {
+        $class = 'Nfgarching\\Files\\Models\\File';
+        $ids = array_values(array_filter(array_column($this->files, 'file_id')));
+
+        if ($ids === [] || ! class_exists($class)) {
+            return [];
+        }
+
+        return $class::query()->whereKey($ids)->get()->keyBy('id')->all();
+    }
+
+    /** URL der Mailer-Seite, vorbelegt wie die Optionen von nfmailer.compose */
+    public function mailUrl(array $mail): string
+    {
+        return url()->query(route('nfmailer.compose'), array_map(
+            fn ($value) => is_array($value) ? json_encode($value, JSON_UNESCAPED_UNICODE) : $value,
+            $mail,
+        ));
     }
 
     // ------------------------------------------------------------------ Freigabe
@@ -228,6 +300,8 @@ class ShareComposer extends Component
     {
         $this->authorizeShare($this->context);
         $this->error = null;
+
+        $request = $this->tab === 'request';
 
         // Noch nicht übernommene Eingabe im Adressfeld mitnehmen
         if (trim($this->addressInput) !== '') {
@@ -239,35 +313,47 @@ class ShareComposer extends Component
         }
 
         $this->validate([
-            'subject' => [$this->requestUpload && ! $this->hasActiveFiles() ? 'nullable' : 'required', 'string', 'max:200'],
             'message' => ['nullable', 'string', 'max:5000'],
             'reference' => ['nullable', 'string', 'max:100'],
             'expiresAt' => ['required', 'date', 'after:today', 'before_or_equal:'.now()->addDays(90)->toDateString()],
-            'maxDownloads' => ['required', 'integer', 'min:1', 'max:100'],
             'recipients' => ['required', 'array', 'min:1', 'max:50'],
             'recipients.*.email' => ['required', 'email:rfc', 'max:255'],
             'recipients.*.name' => ['nullable', 'string', 'max:255'],
             'recipients.*.password' => ['boolean'],
+            ...($request ? [
+                'uploadSubject' => ['required', 'string', 'max:200'],
+                'uploadMaxFiles' => ['required', 'integer', 'min:1', 'max:20'],
+            ] : [
+                'subject' => ['required', 'string', 'max:200'],
+                'maxDownloads' => ['required', 'integer', 'min:1', 'max:100'],
+            ]),
         ], [
             'subject.required' => 'Bitte einen Betreff angeben.',
+            'uploadSubject.required' => 'Bitte angeben, welche Unterlagen angefordert werden.',
             'recipients.required' => 'Bitte mindestens einen Empfänger hinzufügen.',
             'expiresAt.after' => 'Die Frist muss in der Zukunft liegen.',
             'expiresAt.before_or_equal' => 'Höchstens 90 Tage.',
         ]);
 
-        if ($this->requestUpload) {
-            $this->validate([
-                'uploadSubject' => ['required', 'string', 'max:200'],
-                'uploadMaxFiles' => ['required', 'integer', 'min:1', 'max:20'],
-            ], [
-                'uploadSubject.required' => 'Bitte angeben, welche Unterlagen angefordert werden.',
-            ]);
-        }
+        $expiresAt = Carbon::parse($this->expiresAt)->endOfDay();
 
+        try {
+            $request ? $this->requestUploads($service, $expiresAt) : $this->shareFiles($service, $expiresAt);
+        } catch (PortalException $e) {
+            report($e);
+            $this->error = $e->userMessage();
+        } catch (Throwable $e) {
+            report($e);
+            $this->error = 'Der Vorgang ist fehlgeschlagen: '.$e->getMessage();
+        }
+    }
+
+    private function shareFiles(ShareService $service, Carbon $expiresAt): void
+    {
         $files = array_values(array_filter($this->files, fn ($file) => $file['active']));
 
-        if ($files === [] && ! $this->requestUpload) {
-            $this->addError('files', 'Bitte mindestens eine Datei auswählen oder Unterlagen anfordern.');
+        if ($files === []) {
+            $this->addError('files', 'Bitte mindestens eine Datei auswählen.');
 
             return;
         }
@@ -278,104 +364,98 @@ class ShareComposer extends Component
             $files,
         )));
 
-        if ($files !== [] && $checked === []) {
+        if ($checked === []) {
             $this->addError('files', 'Die ausgewählten Dateien sind nicht mehr vorhanden.');
 
             return;
         }
 
-        $expiresAt = Carbon::parse($this->expiresAt)->endOfDay();
-        $shipment = null;
+        $result = $service->share([
+            'context' => $this->context,
+            'reference' => $this->reference ?: null,
+            'subject' => $this->subject,
+            'message' => $this->message ?: null,
+            // Ende des gewählten Tages in der Zeitzone der Anwendung
+            'expires_at' => $expiresAt,
+            'max_downloads' => $this->maxDownloads,
+            'recipients' => $this->recipients,
+            'files' => $checked,
+        ], auth()->id());
+
+        $shipment = $result->shipment;
         $links = [];
-        $uploadLinks = [];
 
-        try {
-            if ($checked !== []) {
-                $result = $service->share([
-                    'context' => $this->context,
-                    'reference' => $this->reference ?: null,
-                    'subject' => $this->subject,
-                    'message' => $this->message ?: null,
-                    // Ende des gewählten Tages in der Zeitzone der Anwendung
-                    'expires_at' => $expiresAt,
-                    'max_downloads' => $this->maxDownloads,
-                    'recipients' => $this->recipients,
-                    'files' => $checked,
-                ], auth()->id());
-
-                $shipment = $result->shipment;
-
-                foreach ($shipment->recipients as $recipient) {
-                    $links[$recipient->email] = ['recipient' => $recipient, ...($result->links[$recipient->id] ?? [])];
-                }
-            }
-
-            if ($this->requestUpload) {
-                foreach ($this->recipients as $recipient) {
-                    $uploadLinks[$recipient['email']] = $service->requestUpload([
-                        'context' => $this->context,
-                        'reference' => $this->reference ?: null,
-                        'subject' => $this->uploadSubject,
-                        'message' => $this->message ?: null,
-                        'email' => $recipient['email'],
-                        'name' => $recipient['name'],
-                        'expires_at' => $expiresAt,
-                        'max_files' => $this->uploadMaxFiles,
-                    ], auth()->id(), $shipment);
-                }
-            }
-        } catch (PortalException $e) {
-            report($e);
-            $this->error = $e->userMessage().($shipment ? ' Die Dateien wurden bereits bereitgestellt; die Anforderung bitte erneut anlegen.' : '');
-
-            return;
-        } catch (Throwable $e) {
-            report($e);
-            $this->error = 'Der Vorgang ist fehlgeschlagen: '.$e->getMessage();
-
-            return;
+        foreach ($shipment->recipients as $recipient) {
+            $links[$recipient->email] = ['recipient' => $recipient, ...($result->links[$recipient->id] ?? [])];
         }
 
-        $tz = config('app.timezone');
+        $this->finish('share', $shipment->subject, $shipment->expires_at, $shipment->id, function (array $r) use ($links, $shipment) {
+            $link = $links[$r['email']] ?? null;
 
+            return [
+                'url' => $link['url'] ?? null,
+                'password' => $link['password'] ?? null,
+                'mail' => $link && isset($link['url']) ? MailText::for($shipment, $link['recipient'], $link['url']) : null,
+            ];
+        });
+    }
+
+    private function requestUploads(ShareService $service, Carbon $expiresAt): void
+    {
+        $uploads = [];
+
+        foreach ($this->recipients as $recipient) {
+            $uploads[$recipient['email']] = $service->requestUpload([
+                'context' => $this->context,
+                'reference' => $this->reference ?: null,
+                'subject' => $this->uploadSubject,
+                'message' => $this->message ?: null,
+                'email' => $recipient['email'],
+                'name' => $recipient['name'],
+                'expires_at' => $expiresAt,
+                'max_files' => $this->uploadMaxFiles,
+            ], auth()->id());
+        }
+
+        $this->finish('request', $this->uploadSubject, $expiresAt, null, function (array $r) use ($uploads) {
+            $upload = $uploads[$r['email']] ?? null;
+
+            return [
+                'url' => $upload['url'] ?? null,
+                'password' => $upload['password'] ?? null,
+                'mail' => $upload ? MailText::forRequest($upload['request'], $upload['url']) : null,
+            ];
+        });
+    }
+
+    /** Ergebnis je Empfänger aufbauen; $links liefert url, password und mail (Betreff/Text) */
+    private function finish(string $kind, string $subject, Carbon $expires, ?int $shipmentId, callable $links): void
+    {
         $this->result = [
-            'id' => $shipment?->id,
-            'subject' => $shipment ? $shipment->subject : $this->uploadSubject,
-            'expires' => ($shipment?->expires_at ?? $expiresAt)->timezone($tz)->format('d.m.Y H:i'),
+            'kind' => $kind,
+            'id' => $shipmentId,
+            'subject' => $subject,
+            'expires' => $expires->timezone(config('app.timezone'))->format('d.m.Y H:i'),
             'stored' => (bool) config('nfshare.store_secrets', true),
-            'recipients' => collect($this->recipients)->map(function ($r) use ($links, $uploadLinks, $shipment) {
-                $link = $links[$r['email']] ?? null;
-                $upload = $uploadLinks[$r['email']] ?? null;
-
-                $mail = match (true) {
-                    $shipment && $link && isset($link['url']) => MailText::for($shipment, $link['recipient'], $link['url'], $upload),
-                    $upload !== null => MailText::forRequest($upload['request'], $upload['url']),
-                    default => null,
-                };
+            'recipients' => collect($this->recipients)->map(function ($r) use ($links) {
+                $link = $links($r);
 
                 return [
                     'email' => $r['email'],
                     'name' => $r['name'],
-                    'url' => $link['url'] ?? null,
-                    'password' => $link['password'] ?? null,
-                    'upload_url' => $upload['url'] ?? null,
-                    'upload_password' => $upload['password'] ?? null,
-                    'mail' => $mail ? [
+                    'url' => $link['url'],
+                    'password' => $link['password'],
+                    'mail' => $link['mail'] ? [
                         'context' => $this->context,
                         'to' => [['email' => $r['email'], 'name' => $r['name']]],
                         'links' => false,
-                        ...$mail,
+                        ...$link['mail'],
                     ] : null,
                 ];
             })->values()->all(),
         ];
 
-        $this->dispatch('nfshare-sent', id: $shipment?->id);
-    }
-
-    private function hasActiveFiles(): bool
-    {
-        return collect($this->files)->contains('active', true);
+        $this->dispatch('nfshare-sent', id: $shipmentId);
     }
 
     private function authorizeShare(array $context): void

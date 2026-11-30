@@ -6,7 +6,6 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
-use Nfgarching\Core\Modals\ModalRegistry;
 use Nfgarching\Share\Client\PortalClient;
 use Nfgarching\Share\Console\CheckCommand;
 use Nfgarching\Share\Console\FetchUploadsCommand;
@@ -35,12 +34,6 @@ class ShareServiceProvider extends ServiceProvider
 
         Livewire::component('nf-share-composer', ShareComposer::class);
         Livewire::component('nf-share-list', ShareList::class);
-
-        // Modal nur, wenn das core-Package die Registry bereitstellt; sonst
-        // <livewire:nf-share-composer /> selbst ins Layout setzen.
-        if (class_exists(ModalRegistry::class)) {
-            $this->app->make(ModalRegistry::class)->modal('nfshare::parts.modals', order: 86);
-        }
 
         // Abgleich mit dem Portal alle fünf Minuten (abschaltbar mit NFSHARE_SCHEDULE=false)
         if (config('nfshare.sync.schedule', true)) {
