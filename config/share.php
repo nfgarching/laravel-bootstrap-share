@@ -41,11 +41,14 @@ return [
     | nur aus diesen Disks und Verzeichnissen (Schutz vor Pfad-Manipulation).
     | allowed_prefixes: Liste für alle Disks oder [disk => Liste]; Disk ohne
     | Eintrag = ganze Disk. Einträge mit * sind Muster (wie im Mailer).
+    | …/akv/archive/: Archivfassungen (PDF/A), die nach dem Archivieren das
+    | Original im Attachment des Dokuments ersetzen. beA-Dateien liegen unter
+    | …/akv/files/; beas/ (Original-ZIPs) und der Papierkorb bleiben gesperrt.
     */
     'files' => [
         'allowed_disks' => ['local', 'data'],
         'allowed_prefixes' => [
-            'local' => ['akten/', 'rechnungen/', '*akv/files/*', '*akv/mails/*'],
+            'local' => ['akten/', 'rechnungen/', '*akv/files/*', '*akv/mails/*', '*akv/archive/*'],
         ],
         'max_files' => 20,
     ],
