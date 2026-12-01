@@ -273,6 +273,13 @@ die Seite `nfshare.compose` (iframe-Modal) mit dieser Datei (per ID, daher ohne 
 Kontext lautet dann `['model' => 'Typ:ID', 'model_type' => …, 'model_id' => …]`, und
 Eingänge landen bei diesem Datensatz.
 
+**Rechnungen (`nfgarching/invoicing`):** Die Rechnungsansicht versendet festgeschriebene
+Rechnungen nur über das Portal („Über Download-Portal senden“, Seite `nfshare.compose` mit dem
+PDF/A-3 von der Disk `invoicing`, freigegeben in `nfshare.files` nur für `*.pdf`). Der Kontext
+enthält `invoice` (bei verknüpfter Akte davor `akte`); nach der Freigabe setzt der Listener
+`MarkDispatchedViaPortal` des Invoicing-Packages die Rechnung auf „versandt“ (Versandweg
+„Download-Portal“).
+
 ## 8. Sicherheit
 
 - Die interne App ruft das Portal auf, nie umgekehrt. Jeder Aufruf ist mit Token,

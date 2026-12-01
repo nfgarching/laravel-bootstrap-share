@@ -44,11 +44,14 @@ return [
     | …/akv/archive/: Archivfassungen (PDF/A), die nach dem Archivieren das
     | Original im Attachment des Dokuments ersetzen. beA-Dateien liegen unter
     | …/akv/files/; beas/ (Original-ZIPs) und der Papierkorb bleiben gesperrt.
+    | invoicing: festgeschriebene Rechnungen (PDF/A-3) des Packages
+    | nfgarching/invoicing für den Versand aus der Rechnungsansicht; nur PDF.
     */
     'files' => [
-        'allowed_disks' => ['local', 'data'],
+        'allowed_disks' => ['local', 'data', 'invoicing'],
         'allowed_prefixes' => [
             'local' => ['akten/', 'rechnungen/', '*akv/files/*', '*akv/mails/*', '*akv/archive/*'],
+            'invoicing' => ['*.pdf'],
         ],
         'max_files' => 20,
     ],
