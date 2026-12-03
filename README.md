@@ -7,7 +7,7 @@ bereitstellen statt sie als E-Mail-Anhang zu verschicken.
 - Nach der Freigabe **Link und Passwort je Empfänger**; mit dem Mailer-Package ein Klick zur fertig vorbereiteten **E-Mail mit dem Link** (ohne Passwort)
 - **Übersicht der Sendungen** je Akte oder gesamt: Status, geöffnet, Abrufe, Protokoll; Frist verlängern, widerrufen, gesperrte Empfänger freigeben
 - **Abrufprotokoll** wird alle fünf Minuten aus dem Portal geholt; der Absender bekommt beim ersten Abruf eine E-Mail
-- **Rückkanal:** Unterlagen anfordern (Upload-Link je Empfänger, auch ohne bereitgestellte Dateien); Eingänge werden alle fünf Minuten abgeholt, entschlüsselt, geprüft und abgelegt – mit `nfgarching/files` direkt im Posteingang der Dateiverwaltung
+- **Rückkanal:** Unterlagen anfordern (Upload-Link je Empfänger, auch ohne bereitgestellte Dateien); Eingänge werden alle fünf Minuten abgeholt, entschlüsselt, geprüft und abgelegt – mit `nfgarching/files` direkt im Posteingang der Dateiverwaltung (`/files?zuordnung=offen`)
 - **Mailer:** Mit `nfgarching/mailer` gehen „Download-Links“ automatisch über das Portal
 - Laravel-Events für eigene Aktenvermerke
 - Betreff, Adressen, Links und Passwörter liegen **verschlüsselt** in der Datenbank (`APP_KEY`)
@@ -252,7 +252,8 @@ Ablage:
 - **Mit `nfgarching/files`:** als Datei über `File::storeUpload()` (gekennzeichnet als
   Original, also fremdes Dokument), danach das Ereignis `NewFiles` mit Betreff und
   `data.source = 'portal'`. Enthält der Kontext `model_type` und `model_id`, gehört die
-  Datei diesem Datensatz.
+  Datei diesem Datensatz. In der Übersicht lädt der Dateiname die Datei herunter, das Badge
+  „in der Dateiverwaltung“ öffnet sie dort (`files.show`).
 - **Sonst:** auf `NFSHARE_UPLOAD_DISK` unter `nfshare/eingang/JJJJ/MM`, abrufbar in der Übersicht.
 
 Funde der Virenprüfung landen in `nfshare/quarantaene` und werden nicht ausgeliefert.

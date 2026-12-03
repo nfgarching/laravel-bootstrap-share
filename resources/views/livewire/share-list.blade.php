@@ -214,9 +214,12 @@
                     <li class="list-group-item d-flex flex-wrap align-items-center gap-2" wire:key="nfshare-up-{{ $upload->id }}">
                         <i class="bi bi-file-earmark-arrow-down text-body-secondary" aria-hidden="true"></i>
                         <div class="flex-grow-1 text-break">
+                            @php($filedFile = $upload->status === \Nfgarching\Share\Models\Upload::STATUS_FILED ? ($filedFiles[$upload->file_id] ?? null) : null)
                             <div>
                                 @if ($upload->status === \Nfgarching\Share\Models\Upload::STATUS_STORED)
                                     <a href="{{ route('nfshare.upload.download', $upload) }}">{{ $upload->name }}</a>
+                                @elseif ($filedFile)
+                                    <a href="{{ route('download', ['disk' => $filedFile->disk, 'file' => $filedFile->file, 'name' => $filedFile->name]) }}">{{ $upload->name }}</a>
                                 @else
                                     {{ $upload->name }}
                                 @endif
@@ -236,6 +239,10 @@
                         </div>
                         @if ($upload->status === \Nfgarching\Share\Models\Upload::STATUS_QUARANTINED)
                             <span class="badge text-bg-danger">Quarantäne</span>
+                        @elseif ($filedFile)
+                            <a href="{{ route('files.show', $filedFile) }}" target="_blank"
+                                class="badge text-bg-light border text-decoration-none"
+                                title="In der Dateiverwaltung öffnen">in der Dateiverwaltung <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
                         @elseif ($upload->status === \Nfgarching\Share\Models\Upload::STATUS_FILED)
                             <span class="badge text-bg-light border">in der Dateiverwaltung</span>
                         @endif

@@ -4,7 +4,9 @@ namespace Nfgarching\Share\Livewire;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -191,6 +193,26 @@ class ShareList extends Component
         }
     }
 
+    /**
+     * Dateien der Dateiverwaltung zu den abgelegten Eingängen (Status filed), nach ID.
+     * Leer, wenn nfgarching/files fehlt oder seine Routen nicht registriert sind.
+     *
+     * @param  Collection<int, Upload>  $uploads
+     * @return array<int, object>
+     */
+    private function filedFiles(Collection $uploads): array
+    {
+        $class = 'Nfgarching\\Files\\Models\\File';
+
+        if (! class_exists($class) || ! Route::has('files.show') || ! Route::has('download')) {
+            return [];
+        }
+
+        $ids = $uploads->where('status', Upload::STATUS_FILED)->pluck('file_id')->filter()->unique()->values()->all();
+
+        return $ids === [] ? [] : $class::query()->whereKey($ids)->get()->keyBy('id')->all();
+    }
+
     public function render()
     {
         $query = Shipment::query()
@@ -226,6 +248,7 @@ class ShareList extends Component
         return view('nfshare::livewire.share-list', [
             'requests' => $requests,
             'uploads' => $uploads,
+            'filedFiles' => $this->filedFiles($uploads),
             'shipments' => $shipments,
             'events' => $events,
             'recipientsByPortalId' => $this->expanded
