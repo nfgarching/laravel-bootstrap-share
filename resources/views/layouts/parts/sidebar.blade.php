@@ -3,7 +3,7 @@
 
 <li class="btn-group nav-item w-100">
     <x-nav.link :href="route('nfshare.index')" :active="request()->routeIs('nfshare.*')">
-        <i class="{{ config('nfshare.icon', 'bi bi-cloud-arrow-up-down') }}"></i> &nbsp {{ __('Download-Portal') }}
+        <i class="{{ config('nfshare.icon', 'bi bi-cloud-arrow-up-down') }}"></i> &nbsp {{ __('Downloadportal') }}
         @if ($nfshareNeu)
             <span class="badge rounded-pill text-bg-danger ms-1" title="neue Eingänge">{{ $nfshareNeu }}</span>
         @endif

@@ -42,12 +42,13 @@ class ShareServiceProvider extends ServiceProvider
         if (config('nfshare.navigation', true)) {
             $visible = fn (): bool => Route::has('nfshare.index') && auth()->check();
 
-            if (class_exists(NavbarNavigation::class)) {
-                $this->app->make(NavbarNavigation::class)->item('nfshare::parts.navitems', order: 96, when: $visible);
-            }
+            // if (class_exists(NavbarNavigation::class)) {
+            //     $this->app->make(NavbarNavigation::class)->item('nfshare::layouts.parts.navitems', order: 96, when: $visible);
+            // }
 
             if (class_exists(SidebarNavigation::class)) {
-                $this->app->make(SidebarNavigation::class)->section('nfshare::parts.sidebar', order: 96, when: $visible);
+                $this->app->make(SidebarNavigation::class)->section(
+                    'nfshare::layouts.parts.sidebar', order: 96, when: $visible);
             }
         }
 
