@@ -93,6 +93,40 @@ class ShareServiceTest extends TestCase
         Http::assertSent(fn (Request $request) => $request->method() === 'DELETE');
     }
 
+    public function test_long_subject_is_shortened_for_the_portal(): void
+    {
+        $this->fakePortal();
+
+        $long = str_repeat('Insolvenzanfechtung  ', 12);
+        $result = app(ShareService::class)->share(['subject' => $long] + $this->payload());
+
+        $this->assertSame(ShareService::SUBJECT_MAX, mb_strlen($result->shipment->subject));
+        $this->assertStringEndsWith('…', $result->shipment->subject);
+        $this->assertStringNotContainsString('  ', $result->shipment->subject);
+        Http::assertSent(fn (Request $request) => $request->url() === 'https://portal.test/api/v1/shipments'
+            && mb_strlen($request['subject']) === ShareService::SUBJECT_MAX);
+    }
+
+    public function test_validation_error_names_the_field(): void
+    {
+        Http::fake([
+            'https://portal.test/api/v1/shipments' => Http::response([
+                'message' => 'validation.max.string',
+                'errors' => ['subject' => ['validation.max.string'], 'recipients.0.email' => ['validation.email']],
+            ], 422),
+        ]);
+
+        try {
+            app(ShareService::class)->share($this->payload());
+            $this->fail('PortalException erwartet');
+        } catch (PortalException $e) {
+            $this->assertSame(
+                'Das Portal hat die Angaben abgelehnt: Betreff: zu lang; Empfänger 1 E-Mail: keine gültige E-Mail-Adresse',
+                $e->userMessage(),
+            );
+        }
+    }
+
     public function test_file_guard_rejects_paths_outside_allowed_prefixes(): void
     {
         Storage::disk('local')->put('privat/geheim.pdf', 'x');

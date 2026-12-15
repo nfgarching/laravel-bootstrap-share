@@ -38,6 +38,22 @@ class ShareService
 {
     public function __construct(private readonly PortalClient $client) {}
 
+    /** Höchstlänge des Betreffs im Portal (Validierung max:200). */
+    public const SUBJECT_MAX = 200;
+
+    /**
+     * Betreff für das Portal: Leerraum zusammenziehen und auf SUBJECT_MAX
+     * Zeichen kürzen (mit „…“), statt die Sendung mit 422 scheitern zu lassen.
+     */
+    public static function subject(string $subject): string
+    {
+        $subject = trim((string) preg_replace('/\s+/u', ' ', $subject));
+
+        return mb_strlen($subject) > self::SUBJECT_MAX
+            ? rtrim(mb_substr($subject, 0, self::SUBJECT_MAX - 1)).'…'
+            : $subject;
+    }
+
     /**
      * @param  array{context?: array, reference?: ?string, subject: string, message?: ?string, expires_at?: mixed, max_downloads?: ?int, recipients: list<array{email: string, name?: ?string, password?: bool}>, files: list<array{disk: string, path: string, name: string}>}  $data
      *
@@ -64,7 +80,7 @@ class ShareService
                 'context' => $context ?: null,
                 'context_key' => Shipment::contextKey($context),
                 'reference' => $data['reference'] ?? null,
-                'subject' => $data['subject'],
+                'subject' => self::subject($data['subject']),
                 'message' => $data['message'] ?? null,
                 'status' => Shipment::STATUS_PENDING,
                 'max_downloads' => (int) ($data['max_downloads'] ?? config('nfshare.defaults.max_downloads', 5)),
@@ -254,7 +270,7 @@ class ShareService
 
         $remote = $this->client->createUploadRequest([
             'reference' => $data['reference'] ?? null,
-            'subject' => $data['subject'],
+            'subject' => self::subject($data['subject']),
             'message' => $data['message'] ?? null,
             'email' => strtolower(trim($data['email'])),
             'name' => $data['name'] ?? null,
@@ -272,7 +288,7 @@ class ShareService
             'context' => $context ?: null,
             'context_key' => Shipment::contextKey($context),
             'reference' => $data['reference'] ?? null,
-            'subject' => $data['subject'],
+            'subject' => self::subject($data['subject']),
             'message' => $data['message'] ?? null,
             'email' => strtolower(trim($data['email'])),
             'name' => $data['name'] ?? null,
